@@ -9,11 +9,6 @@ __pycache__/
 venv/
 .env/
 
-# Data
-*.csv
-
-# Model files
-*.pkl
 
 # OS
 .DS_Store
