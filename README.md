@@ -20,7 +20,7 @@ You can interact with the live deployed application here:
 
 ## 🌟 Key Features
 
-*   **🔮 Sleek Streamlit Web App:** A tabbed user interface featuring custom typography, a modern responsive layout, linear gradient titles, and glassmorphism metric cards.
+*   **🔮 Premium SaaS-Style Web Dashboard:** An interactive tabbed user interface designed with a custom dark slate gradient theme, uppercase crisp input labels, distinct styled input fields, and hover/focus highlights for a professional dashboard experience. Native compatibility with both Light and Dark modes.
 *   **⚡ High-Performance FastAPI API:** RESTful API exposing a `/predict` endpoint, complete with Pydantic schemas and auto-generated Swagger documentation. See the [API Documentation](API.md) for details.
 *   **🧠 Explainable AI (SHAP):** Real-time waterfall plots showing how individual property features affect predictions relative to the base value.
 *   **📊 Model Insights:** Interactive relative feature importance charts to show what factors drive home values.
@@ -161,10 +161,9 @@ Once running, navigate to [http://localhost:8501](http://localhost:8501) in your
 
 ---
 
-## 👨‍💻 Author & Professional Resume
+## 👨‍💻 Author
 
 *   **Vipin Kumar Singh**
 *   *Automation & Robotics Engineering*
 *   *Army Institute of Technology, Pune*
 *   **GitHub:** [VipinSinghRajput70](https://github.com/VipinSinghRajput70)
-*   **Professional Resume:** Read my [Professional Resume](RESUME.md) highlighting my skills, projects, and academic background.
