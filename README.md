@@ -161,9 +161,10 @@ Once running, navigate to [http://localhost:8501](http://localhost:8501) in your
 
 ---
 
-## 👨‍💻 Author
+## 👨‍💻 Author & Professional Resume
 
 *   **Vipin Kumar Singh**
 *   *Automation & Robotics Engineering*
 *   *Army Institute of Technology, Pune*
 *   **GitHub:** [VipinSinghRajput70](https://github.com/VipinSinghRajput70)
+*   **Professional Resume:** Read my [Professional Resume](RESUME.md) highlighting my skills, projects, and academic background.

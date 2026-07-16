@@ -34,7 +34,7 @@ st.markdown(
 
 html, body, [class*="css"] {
     font-family: 'Inter', sans-serif;
-    color: #0f172a;
+    color: var(--text-color);
 }
 
 .block-container {
@@ -148,8 +148,8 @@ html, body, [class*="css"] {
 }
 
 .panel {
-    background: #ffffff;
-    border: 1px solid #e2e8f0;
+    background: var(--background-color);
+    border: 1px solid var(--secondary-background-color);
     border-radius: 18px;
     padding: 1.5rem 1.75rem;
     box-shadow: 0 4px 20px rgba(15, 23, 42, 0.04);
@@ -159,19 +159,20 @@ html, body, [class*="css"] {
 .panel-title {
     font-size: 1.05rem;
     font-weight: 700;
-    color: #0f172a;
+    color: var(--text-color);
     margin: 0 0 0.35rem 0;
 }
 
 .panel-caption {
-    color: #64748b;
+    color: var(--text-color);
+    opacity: 0.7;
     font-size: 0.88rem;
     margin: 0 0 1.25rem 0;
 }
 
 .result-hero {
-    background: linear-gradient(135deg, #eff6ff 0%, #f0fdf4 100%);
-    border: 1px solid #bfdbfe;
+    background: linear-gradient(135deg, rgba(37, 99, 235, 0.08) 0%, rgba(34, 197, 94, 0.08) 100%);
+    border: 1px solid var(--secondary-background-color);
     border-radius: 20px;
     padding: 2rem 2.25rem;
     text-align: center;
@@ -182,13 +183,14 @@ html, body, [class*="css"] {
     font-family: 'Playfair Display', serif;
     font-size: 3rem;
     font-weight: 700;
-    color: #1e3a8a;
+    color: var(--text-color);
     margin: 0;
     line-height: 1.1;
 }
 
 .result-range {
-    color: #475569;
+    color: var(--text-color);
+    opacity: 0.85;
     font-size: 0.95rem;
     margin-top: 0.65rem;
 }
@@ -206,25 +208,34 @@ html, body, [class*="css"] {
 }
 
 .sidebar-header {
-    font-size: 1.1rem;
+    font-family: 'Playfair Display', serif;
+    font-size: 1.35rem;
     font-weight: 700;
-    color: #0f172a;
-    margin-bottom: 0.25rem;
+    color: #f8fafc !important;
+    margin-bottom: 0.4rem;
+    letter-spacing: -0.01em;
+}
+
+.sidebar-caption {
+    color: #94a3b8 !important;
+    font-size: 0.82rem;
+    margin-bottom: 1.75rem;
+    line-height: 1.4;
 }
 
 .sidebar-card {
-    background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
-    border: 1px solid #e2e8f0;
+    background: rgba(30, 41, 59, 0.4) !important;
+    border: 1px solid rgba(255, 255, 255, 0.08) !important;
     border-radius: 14px;
     padding: 1.1rem 1.2rem;
     margin-top: 1.25rem;
-    font-size: 0.88rem;
-    line-height: 1.65;
-    color: #334155;
+    font-size: 0.85rem;
+    line-height: 1.6;
+    color: #94a3b8 !important;
 }
 
 .sidebar-card strong {
-    color: #0f172a;
+    color: #f8fafc !important;
 }
 
 div.stButton > button[kind="primary"],
@@ -256,7 +267,77 @@ div.stButton > button:hover {
 }
 
 [data-testid="stSidebar"] {
-    background: #fafbfc;
+    background: linear-gradient(180deg, #0b0f19 0%, #0f172a 100%) !important;
+    border-right: 1px solid rgba(255, 255, 255, 0.06) !important;
+}
+
+/* Premium Sidebar Labels Style */
+[data-testid="stSidebar"] label,
+[data-testid="stSidebar"] label p,
+[data-testid="stSidebar"] label[data-testid="stWidgetLabel"] p {
+    font-size: 0.78rem !important;
+    font-weight: 600 !important;
+    color: #94a3b8 !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.06em !important;
+    margin-bottom: 0.25rem !important;
+}
+
+/* Premium Sidebar Input Boxes & Select Boxes */
+[data-testid="stSidebar"] div[data-baseweb="input"] {
+    background-color: #1e293b !important;
+    border: 1px solid #334155 !important;
+    border-radius: 10px !important;
+    transition: all 0.2s ease-in-out !important;
+}
+
+[data-testid="stSidebar"] div[data-baseweb="select"] > div {
+    background-color: #1e293b !important;
+    border: 1px solid #334155 !important;
+    border-radius: 10px !important;
+    transition: all 0.2s ease-in-out !important;
+}
+
+/* Input Fields text color */
+[data-testid="stSidebar"] input {
+    color: #f8fafc !important;
+    font-family: 'Inter', sans-serif !important;
+    font-weight: 500 !important;
+}
+
+/* Dropdowns selected text */
+[data-testid="stSidebar"] div[role="combobox"] span,
+[data-testid="stSidebar"] div[role="combobox"] div {
+    color: #f8fafc !important;
+    font-family: 'Inter', sans-serif !important;
+    font-weight: 500 !important;
+}
+
+/* Hover States */
+[data-testid="stSidebar"] div[data-baseweb="input"]:hover,
+[data-testid="stSidebar"] div[data-baseweb="select"] > div:hover {
+    border-color: #475569 !important;
+    background-color: #243046 !important;
+}
+
+/* Focus States */
+[data-testid="stSidebar"] div[data-baseweb="input"]:focus-within,
+[data-testid="stSidebar"] div[data-baseweb="select"] > div:focus-within {
+    border-color: #3b82f6 !important;
+    background-color: #1e293b !important;
+    box-shadow: 0 0 0 1px #3b82f6 !important;
+}
+
+/* Number input step buttons */
+[data-testid="stSidebar"] div[data-testid="stNumberInput"] button {
+    background-color: transparent !important;
+    border: none !important;
+    color: #94a3b8 !important;
+    transition: color 0.15s ease !important;
+}
+
+[data-testid="stSidebar"] div[data-testid="stNumberInput"] button:hover {
+    color: #3b82f6 !important;
 }
 
 @media (max-width: 768px) {
@@ -366,7 +447,7 @@ st.markdown(
 )
 
 st.sidebar.markdown('<p class="sidebar-header">Property Details</p>', unsafe_allow_html=True)
-st.sidebar.caption("Adjust the inputs below to estimate market value in INR.")
+st.sidebar.markdown('<p class="sidebar-caption">Adjust the inputs below to estimate market value in INR.</p>', unsafe_allow_html=True)
 
 area_sqft = st.sidebar.number_input(
     "Carpet / Super Area (sq ft)",
