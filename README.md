@@ -14,7 +14,7 @@ A premium, production-grade **Machine Learning powered real estate valuation sys
 ## 🚀 Live Demo
 
 You can interact with the live deployed application here:
-👉 **[Live Streamlit Valuation App](https://house-price-ai.streamlit.app)** (Deploy using the button above or configure it on Streamlit Community Cloud)
+👉 **[Live Streamlit Valuation App](https://vipin-house-price-ai.streamlit.app/)** (Deploy using the button above or configure it on Streamlit Community Cloud)
 
 ---
 
