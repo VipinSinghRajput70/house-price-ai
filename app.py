@@ -1,200 +1,743 @@
-import streamlit as st
+import json
+from pathlib import Path
+
 import joblib
+import matplotlib.pyplot as plt
 import pandas as pd
 import shap
-import matplotlib.pyplot as plt
-import numpy as np
+import streamlit as st
 
-# ---------------------
-# Page Config
-# ---------------------
+from preprocess import (
+    FURNISHING_MAP,
+    TRANSACTION_MAP,
+    format_inr,
+    inputs_to_frame,
+    load_artifacts,
+)
+
+PROJECT_ROOT = Path(__file__).resolve().parent
+MODEL_PATH = PROJECT_ROOT / "house_price_model.pkl"
+METRICS_PATH = PROJECT_ROOT / "model_metrics.json"
+DATASET_PATH = PROJECT_ROOT / "house_prices.csv.gz"
+
 st.set_page_config(
-    page_title="House Price AI",
+    page_title="House Price AI | Property Valuation",
     page_icon="🏠",
-    layout="wide"
+    layout="wide",
+    initial_sidebar_state="expanded",
 )
 
-# ---------------------
-# Load Model
-# ---------------------
-@st.cache_resource
-def load_model():
-    return joblib.load("house_price_model.pkl")
+st.markdown(
+    """
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap');
 
-model = load_model()
-
-# ---------------------
-# Title
-# ---------------------
-st.title("🏠 AI House Price Prediction")
-
-st.markdown("""
-This AI system predicts **house prices** using a trained **Machine Learning model**.  
-Enter house details on the left to estimate the price.
-""")
-
-# ---------------------
-# Sidebar Inputs
-# ---------------------
-st.sidebar.header("House Details")
-
-gr_liv_area = st.sidebar.number_input("Living Area (sq ft)", 0)
-
-bedrooms = st.sidebar.number_input("Bedrooms", 0)
-
-full_bath = st.sidebar.number_input("Bathrooms", 0)
-
-garage_cars = st.sidebar.number_input("Garage Capacity", 0)
-
-house_age = st.sidebar.number_input("House Age", 0)
-
-# NEW FEATURE
-location = st.sidebar.selectbox(
-    "Location",
-    ["Urban", "Suburban", "Rural"]
-)
-
-location_map = {
-    "Urban":3,
-    "Suburban":2,
-    "Rural":1
+html, body, [class*="css"] {
+    font-family: 'Inter', sans-serif;
+    color: #0f172a;
 }
 
-location_value = location_map[location]
+.block-container {
+    padding-top: 1.5rem;
+    max-width: 1200px;
+}
 
-st.sidebar.write("Model: Random Forest")
+.hero {
+    background: linear-gradient(145deg, #0c1222 0%, #162544 45%, #1e40af 100%);
+    border-radius: 24px;
+    padding: 2.75rem 3rem;
+    margin-bottom: 1.5rem;
+    color: #f8fafc;
+    box-shadow: 0 32px 64px rgba(12, 18, 34, 0.22);
+    position: relative;
+    overflow: hidden;
+}
 
-# ---------------------
-# Prediction
-# ---------------------
-if st.button("Predict Price"):
+.hero::after {
+    content: "";
+    position: absolute;
+    top: -40%;
+    right: -8%;
+    width: 340px;
+    height: 340px;
+    background: radial-gradient(circle, rgba(96, 165, 250, 0.25) 0%, transparent 70%);
+    pointer-events: none;
+}
 
-    columns = model.feature_names_in_
+.hero-badge {
+    display: inline-block;
+    background: rgba(34, 197, 94, 0.18);
+    border: 1px solid rgba(74, 222, 128, 0.45);
+    color: #bbf7d0;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 0.35rem 0.85rem;
+    border-radius: 999px;
+    margin-bottom: 1rem;
+}
 
-    input_data = pd.DataFrame([[0]*len(columns)], columns=columns)
+.hero-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 2.75rem;
+    line-height: 1.12;
+    margin: 0 0 0.85rem 0;
+    font-weight: 700;
+}
 
-    input_data["GrLivArea"] = gr_liv_area
-    input_data["BedroomAbvGr"] = bedrooms
-    input_data["FullBath"] = full_bath
-    input_data["GarageCars"] = garage_cars
+.hero-subtitle {
+    font-size: 1.05rem;
+    color: rgba(248, 250, 252, 0.82);
+    max-width: 640px;
+    margin: 0 0 1.75rem 0;
+    line-height: 1.6;
+}
 
-    if "HouseAge" in columns:
-        input_data["HouseAge"] = house_age
+.metric-strip {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1rem;
+}
 
-    if "LocationScore" in columns:
-        input_data["LocationScore"] = location_value
+.metric-card {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 16px;
+    padding: 1rem 1.15rem;
+    backdrop-filter: blur(8px);
+}
 
-    prediction = model.predict(input_data)
-    confidence = np.round(model.score(input_data, prediction.reshape(-1,1)) * 100, 2)
+.metric-card.accent {
+    background: rgba(34, 197, 94, 0.12);
+    border-color: rgba(74, 222, 128, 0.35);
+}
 
-    # ---------------------
-    # Prediction Metrics
-    # ---------------------
-    col1, col2 = st.columns(2)
+.metric-label {
+    color: rgba(248, 250, 252, 0.72);
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 0.35rem;
+}
 
-    with col1:
-        st.metric(
-            label="Predicted House Price",
-            value=f"${prediction[0]:,.0f}"
+.metric-value {
+    color: #ffffff;
+    font-size: 1.65rem;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.metric-value.green {
+    color: #86efac;
+}
+
+.accuracy-bar-wrap {
+    margin-top: 0.5rem;
+    background: rgba(255, 255, 255, 0.12);
+    border-radius: 999px;
+    height: 6px;
+    overflow: hidden;
+}
+
+.accuracy-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #22c55e, #86efac);
+    border-radius: 999px;
+}
+
+.panel {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 18px;
+    padding: 1.5rem 1.75rem;
+    box-shadow: 0 4px 20px rgba(15, 23, 42, 0.04);
+    margin-bottom: 1rem;
+}
+
+.panel-title {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: #0f172a;
+    margin: 0 0 0.35rem 0;
+}
+
+.panel-caption {
+    color: #64748b;
+    font-size: 0.88rem;
+    margin: 0 0 1.25rem 0;
+}
+
+.result-hero {
+    background: linear-gradient(135deg, #eff6ff 0%, #f0fdf4 100%);
+    border: 1px solid #bfdbfe;
+    border-radius: 20px;
+    padding: 2rem 2.25rem;
+    text-align: center;
+    margin: 1rem 0 1.5rem 0;
+}
+
+.result-price {
+    font-family: 'Playfair Display', serif;
+    font-size: 3rem;
+    font-weight: 700;
+    color: #1e3a8a;
+    margin: 0;
+    line-height: 1.1;
+}
+
+.result-range {
+    color: #475569;
+    font-size: 0.95rem;
+    margin-top: 0.65rem;
+}
+
+.accuracy-pill {
+    display: inline-block;
+    background: #dcfce7;
+    color: #166534;
+    font-weight: 600;
+    font-size: 0.82rem;
+    padding: 0.35rem 0.9rem;
+    border-radius: 999px;
+    margin-top: 1rem;
+    border: 1px solid #bbf7d0;
+}
+
+.sidebar-header {
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: #0f172a;
+    margin-bottom: 0.25rem;
+}
+
+.sidebar-card {
+    background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 1.1rem 1.2rem;
+    margin-top: 1.25rem;
+    font-size: 0.88rem;
+    line-height: 1.65;
+    color: #334155;
+}
+
+.sidebar-card strong {
+    color: #0f172a;
+}
+
+div.stButton > button[kind="primary"],
+div.stButton > button {
+    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+    color: white;
+    border: none;
+    border-radius: 12px;
+    font-weight: 600;
+    padding: 0.75rem 1.5rem;
+    box-shadow: 0 8px 20px rgba(37, 99, 235, 0.28);
+    transition: all 0.2s ease;
+}
+
+div.stButton > button:hover {
+    border: none;
+    color: white;
+    box-shadow: 0 12px 28px rgba(37, 99, 235, 0.38);
+    transform: translateY(-1px);
+}
+
+.footer {
+    text-align: center;
+    color: #94a3b8;
+    font-size: 0.82rem;
+    padding: 1.5rem 0 0.5rem 0;
+    border-top: 1px solid #e2e8f0;
+    margin-top: 2rem;
+}
+
+[data-testid="stSidebar"] {
+    background: #fafbfc;
+}
+
+@media (max-width: 768px) {
+    .metric-strip {
+        grid-template-columns: repeat(2, 1fr);
+    }
+    .hero-title {
+        font-size: 2rem;
+    }
+    .result-price {
+        font-size: 2.25rem;
+    }
+}
+</style>
+""",
+    unsafe_allow_html=True,
+)
+
+
+@st.cache_resource
+def load_model():
+    return joblib.load(MODEL_PATH)
+
+
+@st.cache_data
+def load_metrics():
+    if METRICS_PATH.exists():
+        with METRICS_PATH.open(encoding="utf-8") as f:
+            return json.load(f)
+    return None
+
+
+@st.cache_data
+def load_dataset():
+    return pd.read_csv(DATASET_PATH)
+
+
+artifacts = load_artifacts()
+top_locations = artifacts["top_locations"] if artifacts else ["new-delhi", "bangalore", "mumbai"]
+location_options = top_locations + ["Other"]
+furnishing_options = artifacts["furnishing_options"] if artifacts else list(FURNISHING_MAP.keys())
+transaction_options = artifacts["transaction_options"] if artifacts else ["Resale", "New Property", "Other"]
+feature_medians = artifacts["feature_medians"] if artifacts else {}
+
+
+model_loaded = False
+model = None
+try:
+    model = load_model()
+    model_loaded = True
+except Exception as exc:
+    st.error(f"Could not load the trained model: {exc}")
+
+metrics = load_metrics() if model_loaded else None
+
+if "predicted" not in st.session_state:
+    st.session_state.predicted = False
+if "prediction_value" not in st.session_state:
+    st.session_state.prediction_value = 0.0
+if "input_data" not in st.session_state:
+    st.session_state.input_data = None
+if "last_inputs" not in st.session_state:
+    st.session_state.last_inputs = {}
+
+r2 = metrics["r2_score"] if metrics else 0.0
+accuracy_pct = f"{r2 * 100:.1f}%"
+accuracy_bar_width = int(r2 * 100)
+rmse_text = format_inr(metrics["rmse"]) if metrics else "N/A"
+mae_text = format_inr(metrics["mae"]) if metrics else "N/A"
+mae_value = metrics["mae"] if metrics else 0.0
+samples_text = f"{metrics['validation_samples']:,}" if metrics else "N/A"
+
+st.markdown(
+    f"""
+<div class="hero">
+    <div class="hero-badge">{"Model Ready" if model_loaded else "Model Unavailable"}</div>
+    <div class="hero-title">House Price Intelligence</div>
+    <p class="hero-subtitle">
+        AI-powered property valuation with explainable insights.
+        Trained on Indian property listings from <strong>house_prices.csv</strong>
+        with <strong>{accuracy_pct} accuracy (R²)</strong> on held-out validation homes.
+    </p>
+    <div class="metric-strip">
+        <div class="metric-card accent">
+            <div class="metric-label">Model Accuracy (R²)</div>
+            <div class="metric-value green">{accuracy_pct}</div>
+            <div class="accuracy-bar-wrap">
+                <div class="accuracy-bar-fill" style="width: {accuracy_bar_width}%;"></div>
+            </div>
+        </div>
+        <div class="metric-card">
+            <div class="metric-label">Validation RMSE</div>
+            <div class="metric-value">{rmse_text}</div>
+        </div>
+        <div class="metric-card">
+            <div class="metric-label">Validation MAE</div>
+            <div class="metric-value">{mae_text}</div>
+        </div>
+        <div class="metric-card">
+            <div class="metric-label">Validation Samples</div>
+            <div class="metric-value">{samples_text}</div>
+        </div>
+    </div>
+</div>
+""",
+    unsafe_allow_html=True,
+)
+
+st.sidebar.markdown('<p class="sidebar-header">Property Details</p>', unsafe_allow_html=True)
+st.sidebar.caption("Adjust the inputs below to estimate market value in INR.")
+
+area_sqft = st.sidebar.number_input(
+    "Carpet / Super Area (sq ft)",
+    min_value=200,
+    max_value=5000,
+    value=int(feature_medians.get("AreaSqFt", 900)),
+    step=25,
+)
+bhk = st.sidebar.number_input("BHK", min_value=1, max_value=10, value=int(feature_medians.get("BHK", 2)), step=1)
+bathrooms = st.sidebar.number_input(
+    "Bathrooms",
+    min_value=1,
+    max_value=10,
+    value=int(feature_medians.get("Bathroom", 2)),
+    step=1,
+)
+balconies = st.sidebar.number_input(
+    "Balconies",
+    min_value=0,
+    max_value=10,
+    value=int(feature_medians.get("Balcony", 2)),
+    step=1,
+)
+floor_number = st.sidebar.number_input(
+    "Floor Number",
+    min_value=0,
+    max_value=50,
+    value=int(feature_medians.get("FloorNumber", 3)),
+    step=1,
+    help="Use 0 for ground floor.",
+)
+total_floors = st.sidebar.number_input(
+    "Total Floors in Building",
+    min_value=1,
+    max_value=60,
+    value=int(feature_medians.get("TotalFloors", 12)),
+    step=1,
+)
+parking_slots = st.sidebar.number_input(
+    "Car Parking Slots",
+    min_value=0,
+    max_value=5,
+    value=int(feature_medians.get("ParkingSlots", 1)),
+    step=1,
+)
+furnishing = st.sidebar.selectbox("Furnishing", furnishing_options, index=0)
+transaction = st.sidebar.selectbox("Transaction Type", transaction_options, index=0)
+location = st.sidebar.selectbox("City / Location", location_options, index=0)
+
+location_code = top_locations.index(location) + 1 if location in top_locations else 0
+
+st.sidebar.markdown(
+    f"""
+<div class="sidebar-card">
+<strong>Model</strong><br>
+Random Forest Regressor<br><br>
+<strong>Accuracy</strong><br>
+R² = {accuracy_pct} · MAE = {mae_text}<br><br>
+<strong>Dataset</strong><br>
+house_prices.csv (India)<br><br>
+<strong>Features</strong><br>
+Area · BHK · Baths · Balcony · Floor · Parking · Furnishing · City
+</div>
+""",
+    unsafe_allow_html=True,
+)
+
+current_inputs = {
+    "area_sqft": area_sqft,
+    "bhk": bhk,
+    "bathrooms": bathrooms,
+    "balconies": balconies,
+    "floor_number": floor_number,
+    "total_floors": total_floors,
+    "parking_slots": parking_slots,
+    "furnishing": furnishing,
+    "transaction": transaction,
+    "location": location,
+}
+
+if current_inputs != st.session_state.last_inputs:
+    st.session_state.predicted = False
+
+tab_predict, tab_insights, tab_data = st.tabs(
+    ["Predict Price", "Model Performance", "Dataset Explorer"]
+)
+
+with tab_predict:
+    left, right = st.columns([1.1, 1])
+
+    with left:
+        st.markdown(
+            """
+<div class="panel">
+    <p class="panel-title">Estimate Property Value</p>
+    <p class="panel-caption">
+        Configure property attributes in the sidebar, then run a prediction.
+        Results include estimated price, accuracy context, and SHAP explanations.
+    </p>
+</div>
+""",
+            unsafe_allow_html=True,
         )
 
-    with col2:
-        st.metric(
-        label="Prediction Confidence",
-        value=f"{confidence}%"
-    )
+        predict_clicked = st.button("Run Prediction", type="primary", use_container_width=True)
 
-    # ---------------------
-    # SHAP Explanation
-    # ---------------------
-    st.subheader("Why this price was predicted")
+        if predict_clicked and model_loaded:
+            model_inputs = {
+                "AreaSqFt": area_sqft,
+                "BHK": bhk,
+                "Bathroom": bathrooms,
+                "Balcony": balconies,
+                "FloorNumber": floor_number,
+                "TotalFloors": total_floors,
+                "ParkingSlots": parking_slots,
+                "FurnishingCode": FURNISHING_MAP[furnishing],
+                "TransactionCode": TRANSACTION_MAP.get(transaction, 2),
+                "LocationCode": location_code,
+            }
+            input_df = inputs_to_frame(model_inputs, feature_medians)
 
-    explainer = shap.TreeExplainer(model, feature_perturbation="tree_path_dependent")
+            prediction = model.predict(input_df)
+            st.session_state.prediction_value = float(prediction[0])
+            st.session_state.input_data = input_df
+            st.session_state.predicted = True
+            st.session_state.last_inputs = current_inputs.copy()
 
-    shap_values = explainer.shap_values(input_data)
+        if not st.session_state.predicted:
+            st.info("Set property details in the sidebar and click **Run Prediction**.")
 
-    fig, ax = plt.subplots()
+    with right:
+        if metrics:
+            st.markdown("#### Live Model Accuracy")
+            st.progress(r2, text=f"R² Score: {accuracy_pct}")
+            st.caption(
+                f"The model explains **{accuracy_pct}** of price variation on unseen homes. "
+                f"Typical error is about **{mae_text}** (MAE)."
+            )
 
-    shap.plots.waterfall(
-        shap.Explanation(
-            values=shap_values[0],
-            base_values=explainer.expected_value,
-            data=input_data.iloc[0],
-            feature_names=input_data.columns
-        ),
-        show=False
-    )
+            perf_mini = pd.DataFrame(
+                {
+                    "Metric": ["Accuracy (R²)", "RMSE", "MAE"],
+                    "Value": [accuracy_pct, rmse_text, mae_text],
+                }
+            )
+            st.dataframe(perf_mini, hide_index=True, use_container_width=True)
 
-    st.pyplot(fig)
+    if st.session_state.predicted:
+        price = st.session_state.prediction_value
+        low = max(0, price - mae_value)
+        high = price + mae_value
 
-    # ---------------------
-    # Download Report
-    # ---------------------
-    report = pd.DataFrame({
-        "Living Area":[gr_liv_area],
-        "Bedrooms":[bedrooms],
-        "Bathrooms":[full_bath],
-        "Garage":[garage_cars],
-        "House Age":[house_age],
-        "Location":[location],
-        "Predicted Price":[prediction[0]]
-    })
+        st.markdown(
+            f"""
+<div class="result-hero">
+    <p style="margin:0;color:#64748b;font-size:0.85rem;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;">
+        Estimated Market Value
+    </p>
+    <p class="result-price">{format_inr(price)}</p>
+    <p class="result-range">
+        Likely range (± MAE): <strong>{format_inr(low)}</strong> – <strong>{format_inr(high)}</strong>
+    </p>
+    <span class="accuracy-pill">Model accuracy: {accuracy_pct} R² · Error band ± {mae_text}</span>
+</div>
+""",
+            unsafe_allow_html=True,
+        )
 
-    st.download_button(
-        "Download Prediction Report",
-        report.to_csv(index=False),
-        "prediction.csv",
-        "text/csv"
-    )
+        detail_cols = st.columns(4)
+        detail_cols[0].metric("Area", f"{area_sqft:,} sq ft")
+        detail_cols[1].metric("BHK / Baths", f"{bhk} / {bathrooms}")
+        detail_cols[2].metric("Floor", f"{floor_number} / {total_floors}")
+        detail_cols[3].metric("City", location.replace("-", " ").title())
 
-# ---------------------
-# Feature Importance
-# ---------------------
-if hasattr(model, "feature_importances_"):
+        st.markdown("---")
+        st.markdown("### Feature Influence (SHAP)")
+        st.caption("How each input pushes the estimate above or below the model baseline.")
 
-    importance = model.feature_importances_
+        try:
+            explainer = shap.TreeExplainer(model, feature_perturbation="tree_path_dependent")
+            shap_values = explainer.shap_values(st.session_state.input_data)
+            base_val = explainer.expected_value
+            if hasattr(base_val, "__len__"):
+                base_val = base_val[0]
 
-    features = model.feature_names_in_
+            fig, _ = plt.subplots(figsize=(10, 4))
+            shap.plots.waterfall(
+                shap.Explanation(
+                    values=shap_values[0],
+                    base_values=base_val,
+                    data=st.session_state.input_data.iloc[0],
+                    feature_names=st.session_state.input_data.columns,
+                ),
+                show=False,
+            )
+            plt.title("Valuation Drivers", fontsize=12, fontweight="bold", pad=12)
+            st.pyplot(fig)
+            plt.close(fig)
+        except Exception as exc:
+            st.warning(f"SHAP explanation unavailable: {exc}")
 
-    importance_df = pd.DataFrame({
-        "Feature":features,
-        "Importance":importance
-    }).sort_values("Importance", ascending=False)
+        report = pd.DataFrame(
+            {
+                "Area (sq ft)": [area_sqft],
+                "BHK": [bhk],
+                "Bathrooms": [bathrooms],
+                "Balconies": [balconies],
+                "Floor Number": [floor_number],
+                "Total Floors": [total_floors],
+                "Parking Slots": [parking_slots],
+                "Furnishing": [furnishing],
+                "Transaction": [transaction],
+                "City": [location],
+                "Estimated Value (INR)": [price],
+                "Model Accuracy R2": [r2],
+                "Model Accuracy Percent": [accuracy_pct],
+                "Typical Error MAE (INR)": [mae_value],
+            }
+        )
+        st.download_button(
+            label="Download Report (CSV)",
+            data=report.to_csv(index=False),
+            file_name="house_price_prediction_report.csv",
+            mime="text/csv",
+            use_container_width=True,
+        )
 
-    st.subheader("Top Features Affecting House Price")
+with tab_insights:
+    st.markdown("### Model Performance & Architecture")
 
-    st.bar_chart(
-        importance_df.set_index("Feature").head(10)
-    )
+    if metrics:
+        top_cols = st.columns(4)
+        top_cols[0].metric("Accuracy (R²)", accuracy_pct, help="Higher is better — max 100%")
+        top_cols[1].metric("RMSE", rmse_text, help="Root mean squared error in INR")
+        top_cols[2].metric("MAE", mae_text, help="Average absolute error in INR")
+        top_cols[3].metric("Validation Homes", samples_text)
 
-# ---------------------
-# Dataset Visualization
-# ---------------------
-st.subheader("House Price Distribution (Dataset)")
+    perf_col1, perf_col2 = st.columns([1.2, 1])
 
-data = pd.read_csv("train.csv")
+    with perf_col1:
+        if metrics:
+            st.markdown("#### Accuracy Breakdown")
+            st.progress(r2, text=f"Overall model accuracy: {accuracy_pct}")
 
-fig, ax = plt.subplots()
+            perf_df = pd.DataFrame(
+                {
+                    "Metric": ["R² Score (Accuracy)", "RMSE", "MAE", "Validation Set Size"],
+                    "Value": [
+                        f"{metrics['r2_score'] * 100:.2f}%",
+                        format_inr(metrics["rmse"]),
+                        format_inr(metrics["mae"]),
+                        f"{metrics['validation_samples']:,} homes",
+                    ],
+                    "Meaning": [
+                        "Share of price variation explained",
+                        "Typical large prediction error",
+                        "Average INR error per home",
+                        "Held-out test split (30%)",
+                    ],
+                }
+            )
+            st.dataframe(perf_df, hide_index=True, use_container_width=True)
+            st.caption(
+                "Metrics computed on a held-out 30% validation split "
+                "(same split used during training in main.py)."
+            )
+        else:
+            st.warning("Run `python main.py` to generate model_metrics.json.")
 
-ax.hist(data["SalePrice"], bins=50, color="skyblue", edgecolor="black")
+        if model_loaded and hasattr(model, "feature_importances_"):
+            st.markdown("#### Feature Importance")
+            importance_df = pd.DataFrame(
+                {
+                    "Feature": model.feature_names_in_,
+                    "Importance": model.feature_importances_,
+                }
+            ).sort_values("Importance", ascending=False)
+            st.bar_chart(importance_df.set_index("Feature"))
 
-ax.set_xlabel("House Price")
+    with perf_col2:
+        st.markdown(
+            """
+#### How it works
 
-ax.set_ylabel("Number of Houses")
+The app uses a **Random Forest Regressor** trained on **house_prices.csv**,
+an Indian real estate dataset with 180K+ property listings.
 
-st.pyplot(fig)
-st.subheader("Dataset Preview")
-st.dataframe(data.head())
-# ---------------------
-# Model Info
-# ---------------------
-st.markdown("---")
+**Accuracy metrics**
+- **R² (Accuracy)** — percentage of price variation the model explains
+- **RMSE** — typical large prediction error in INR
+- **MAE** — average absolute INR error per prediction
 
-st.subheader("Model Information")
+Higher R² and lower RMSE/MAE indicate stronger performance on unseen homes.
+"""
+        )
+        if metrics and metrics.get("best_params"):
+            st.markdown("#### Best Hyperparameters")
+            st.json(metrics["best_params"])
 
-st.info("""
-Algorithm: Random Forest Regressor  
-Training Dataset: Kaggle House Prices Dataset  
-Evaluation Metric: RMSE  
-Purpose: Predict house sale price based on property features.
-""")
+with tab_data:
+    st.markdown("### Training Data Overview")
+    try:
+        from preprocess import TARGET_COLUMN, engineer_features
+
+        raw_data = load_dataset()
+        engineered, _ = engineer_features(raw_data, top_locations)
+        engineered["ParsedPrice"] = engineered[TARGET_COLUMN]
+
+        chart_col, stats_col = st.columns(2)
+
+        with chart_col:
+            st.markdown("#### Property Price Distribution (INR)")
+            price_data = engineered["ParsedPrice"].dropna()
+            fig, ax = plt.subplots(figsize=(8, 4.5))
+            ax.hist(price_data / 1e7, bins=40, color="#2563eb", edgecolor="white", alpha=0.9)
+            ax.set_xlabel("Price (Crore INR)")
+            ax.set_ylabel("Number of Listings")
+            ax.spines["top"].set_visible(False)
+            ax.spines["right"].set_visible(False)
+            ax.grid(axis="y", linestyle="--", alpha=0.25)
+            st.pyplot(fig)
+            plt.close(fig)
+
+        with stats_col:
+            st.markdown("#### Dataset Summary")
+            summary_df = pd.DataFrame(
+                {
+                    "Metric": [
+                        "Average Price",
+                        "Median Price",
+                        "Minimum Price",
+                        "Maximum Price",
+                        "Total Records",
+                        "Cities Covered",
+                    ],
+                    "Value": [
+                        format_inr(price_data.mean()),
+                        format_inr(price_data.median()),
+                        format_inr(price_data.min()),
+                        format_inr(price_data.max()),
+                        f"{len(raw_data):,}",
+                        f"{raw_data['location'].nunique():,}",
+                    ],
+                }
+            )
+            st.dataframe(summary_df, hide_index=True, use_container_width=True)
+
+        st.markdown("#### Top Cities")
+        city_counts = raw_data["location"].value_counts().head(10).reset_index()
+        city_counts.columns = ["City", "Listings"]
+        st.dataframe(city_counts, hide_index=True, use_container_width=True)
+
+        st.markdown("#### Sample Records")
+        display_cols = [
+            "Title",
+            "location",
+            "Carpet Area",
+            "Bathroom",
+            "Balcony",
+            "Furnishing",
+            "Amount(in rupees)",
+        ]
+        st.dataframe(raw_data[display_cols].head(15), use_container_width=True)
+    except Exception as exc:
+        st.error(f"Could not load training data: {exc}")
+
+st.markdown(
+    """
+<div class="footer">
+House Price AI · Vipin Kumar Singh · Automation & Robotics Engineering · Army Institute of Technology, Pune
+</div>
+""",
+    unsafe_allow_html=True,
+)

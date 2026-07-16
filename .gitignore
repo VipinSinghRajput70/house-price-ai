@@ -19,3 +19,6 @@ Thumbs.db
 
 # Jupyter
 .ipynb_checkpoints
+
+# Large datasets
+house_prices.csv

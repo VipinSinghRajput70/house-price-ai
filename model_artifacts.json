@@ -1,0 +1,56 @@
+{
+  "dataset": "house_prices.csv",
+  "currency": "INR",
+  "target_column": "SalePrice",
+  "feature_columns": [
+    "AreaSqFt",
+    "BHK",
+    "Bathroom",
+    "Balcony",
+    "FloorNumber",
+    "TotalFloors",
+    "ParkingSlots",
+    "FurnishingCode",
+    "TransactionCode",
+    "LocationCode"
+  ],
+  "top_locations": [
+    "new-delhi",
+    "bangalore",
+    "kolkata",
+    "gurgaon",
+    "ahmedabad",
+    "hyderabad",
+    "chennai",
+    "jaipur",
+    "greater-noida",
+    "faridabad",
+    "vadodara",
+    "surat",
+    "pune",
+    "thane",
+    "mumbai"
+  ],
+  "feature_medians": {
+    "AreaSqFt": 1200.0,
+    "BHK": 3.0,
+    "Bathroom": 2.0,
+    "Balcony": 2.0,
+    "FloorNumber": 3.0,
+    "TotalFloors": 6.0,
+    "ParkingSlots": 0.0,
+    "FurnishingCode": 1.0,
+    "TransactionCode": 0.0,
+    "LocationCode": 3.0
+  },
+  "furnishing_options": [
+    "Unfurnished",
+    "Semi-Furnished",
+    "Furnished"
+  ],
+  "transaction_options": [
+    "Resale",
+    "New Property",
+    "Other"
+  ]
+}

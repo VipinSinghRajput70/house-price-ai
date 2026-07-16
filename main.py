@@ -1,93 +1,62 @@
-import pandas as pd
-import numpy as np
-import matplotlib.pyplot as plt
-import seaborn as sns
-import joblib
+import json
 
-from sklearn.model_selection import train_test_split, cross_val_score
-from sklearn.metrics import mean_squared_error
+import joblib
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import seaborn as sns
 from sklearn.ensemble import RandomForestRegressor
-from sklearn.model_selection import GridSearchCV
-# -----------------------------
-# Load Dataset
-# -----------------------------
-data = pd.read_csv("train.csv")
+from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+from sklearn.model_selection import GridSearchCV, cross_val_score, train_test_split
+
+from preprocess import (
+    FEATURE_COLUMNS,
+    TARGET_COLUMN,
+    load_prepared_dataset,
+    save_artifacts,
+)
+
+print("Loading and preparing house_prices.csv...")
+data, top_locations, medians = load_prepared_dataset()
+save_artifacts(top_locations, medians)
 
 print("Dataset Preview:")
-print(data.head())
+print(data[["Title", "location", "AreaSqFt", "BHK", TARGET_COLUMN]].head())
+print(f"Training rows after cleaning: {len(data):,}")
 
-# Remove ID
-data = data.drop("Id", axis=1)
-
-# -----------------------------
-# Feature Engineering
-# -----------------------------
-data["HouseAge"] = data["YrSold"] - data["YearBuilt"]
-
-# Simulated location score
-np.random.seed(42)
-data["LocationScore"] = np.random.randint(1,4,len(data))
-
-
-# -----------------------------
-# Feature Correlation Visualization
-# -----------------------------
-plt.figure(figsize=(10,8))
-sns.heatmap(data[[
-    "GrLivArea",
-    "BedroomAbvGr",
-    "FullBath",
-    "GarageCars",
-    "HouseAge",
-    "LocationScore",
-    "SalePrice"
-]].corr(), cmap="coolwarm", annot=True)
-
-plt.title("Feature Correlation Matrix")
-plt.show()
-
-
-# -----------------------------
-# Train Test Split
-# -----------------------------
 train_df, valid_df = train_test_split(data, test_size=0.30, random_state=42)
 
-X_train = train_df.drop("SalePrice", axis=1)
-y_train = train_df["SalePrice"]
+X_train = train_df[FEATURE_COLUMNS]
+y_train = train_df[TARGET_COLUMN]
+X_valid = valid_df[FEATURE_COLUMNS]
+y_valid = valid_df[TARGET_COLUMN]
 
-X_valid = valid_df.drop("SalePrice", axis=1)
-y_valid = valid_df["SalePrice"]
+plt.figure(figsize=(10, 8))
+sns.heatmap(
+    data[FEATURE_COLUMNS + [TARGET_COLUMN]].corr(),
+    cmap="coolwarm",
+    annot=True,
+    fmt=".2f",
+)
+plt.title("Feature Correlation Matrix")
+plt.tight_layout()
+plt.savefig("feature_correlation.png", dpi=120)
+plt.close()
 
-# -----------------------------
-# Selected Features 
-# -----------------------------
-selected_features = [
-    "GrLivArea",
-    "BedroomAbvGr",
-    "FullBath",
-    "GarageCars",
-    "HouseAge",
-    "LocationScore"
-]
+print("Running hyperparameter search on a sample...")
+search_sample = train_df.sample(n=min(25000, len(train_df)), random_state=42)
+X_search = search_sample[FEATURE_COLUMNS]
+y_search = search_sample[TARGET_COLUMN]
 
-X_train = X_train[selected_features]
-X_valid = X_valid[selected_features]
-
-# Fill missing values
-X_train.fillna(X_train.mean(), inplace=True)
-X_valid.fillna(X_valid.mean(), inplace=True)
-
-
-# -----------------------------
-# Hyperparameter Tuning
-# -----------------------------
-rf = RandomForestRegressor(random_state=42)
-
+rf = RandomForestRegressor(random_state=42, n_jobs=-1)
 param_grid = {
-    "n_estimators": [100, 200, 300],
-    "max_depth": [None, 10, 20],
+    "n_estimators": [100, 200],
+    "max_depth": [20, 25, None],
     "min_samples_split": [2, 5],
-    "min_samples_leaf": [1, 2]
+    "min_samples_leaf": [1, 2],
 }
 
 grid_search = GridSearchCV(
@@ -95,61 +64,66 @@ grid_search = GridSearchCV(
     param_grid=param_grid,
     cv=3,
     scoring="neg_root_mean_squared_error",
-    n_jobs=-1
+    n_jobs=-1,
 )
-
-grid_search.fit(X_train, y_train)
-
-model = grid_search.best_estimator_
-
+grid_search.fit(X_search, y_search)
 print("Best Parameters:", grid_search.best_params_)
 
-# -----------------------------
-# Validation
-# -----------------------------
-preds = model.predict(X_valid)
+print("Training final model on full training split...")
+model = RandomForestRegressor(**grid_search.best_params_, random_state=42, n_jobs=-1)
+model.fit(X_train, y_train)
 
-rmse = np.sqrt(mean_squared_error(y_valid, preds))
+preds = model.predict(X_valid)
+rmse = float(np.sqrt(mean_squared_error(y_valid, preds)))
+mae = float(mean_absolute_error(y_valid, preds))
+r2 = float(r2_score(y_valid, preds))
 
 print("Validation RMSE:", rmse)
+print("Validation MAE:", mae)
+print("Validation R2:", r2)
 
-# -----------------------------
-# Cross Validation
-# -----------------------------
+metrics = {
+    "r2_score": r2,
+    "rmse": rmse,
+    "mae": mae,
+    "validation_samples": int(len(y_valid)),
+    "training_samples": int(len(y_train)),
+    "total_samples": int(len(data)),
+    "algorithm": "Random Forest Regressor",
+    "dataset": "house_prices.csv",
+    "currency": "INR",
+    "best_params": grid_search.best_params_,
+    "top_locations": top_locations,
+}
+with open("model_metrics.json", "w", encoding="utf-8") as handle:
+    json.dump(metrics, handle, indent=2)
+
 scores = cross_val_score(
     model,
     X_train,
     y_train,
     cv=5,
-    scoring="neg_root_mean_squared_error"
+    scoring="neg_root_mean_squared_error",
 )
+print("Cross Validation RMSE:", float(-scores.mean()))
 
-print("Cross Validation RMSE:", -scores.mean())
-
-# -----------------------------
-# Feature Importance
-# -----------------------------
-importance = model.feature_importances_
-
-features = X_train.columns
-
-importance_df = pd.DataFrame({
-    "Feature":features,
-    "Importance":importance
-}).sort_values("Importance", ascending=False)
+importance_df = pd.DataFrame(
+    {
+        "Feature": model.feature_names_in_,
+        "Importance": model.feature_importances_,
+    }
+).sort_values("Importance", ascending=False)
 
 print("Top Features:")
 print(importance_df)
 
-plt.figure(figsize=(10,6))
+plt.figure(figsize=(10, 6))
 plt.barh(importance_df["Feature"], importance_df["Importance"])
 plt.gca().invert_yaxis()
 plt.title("Feature Importance")
-plt.show()
+plt.tight_layout()
+plt.savefig("feature_importance.png", dpi=120)
+plt.close()
 
-# -----------------------------
-# Save Model
-# -----------------------------
 joblib.dump(model, "house_price_model.pkl", compress=3)
-
 print("Model saved successfully.")
